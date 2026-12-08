@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">TakeQuill</title>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#14231f" />
+  <path d="M10 23v-7a6 6 0 0 1 6-6h7M41 10h7a6 6 0 0 1 6 6v7M54 41v7a6 6 0 0 1-6 6h-7M23 54h-7a6 6 0 0 1-6-6v-7" fill="none" stroke="#54dfbd" stroke-linecap="round" stroke-width="3" />
+  <path d="M18 45c3-12 12-24 29-29-1 16-11 27-27 31z" fill="#f2ead8" />
+  <path d="M20 46c9-11 17-19 27-30M31 34l-1-10m-5 17-7-1m18-12 1-7" fill="none" stroke="#14231f" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" />
+  <path d="m18 47 5-2-3-3z" fill="#f2b85b" />
+</svg>

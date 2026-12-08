@@ -6,8 +6,13 @@ repository's `LICENSE`. That license does not relicense dependencies or assets.
 The Rust application uses `fontdue` 0.9.5 (MIT OR Apache-2.0 OR Zlib),
 `serde`, `serde_json`, `image` with PNG support, `tempfile`, `ctrlc`, and
 `tokio`. Linux builds also use `ashpd` and `pipewire`; Windows builds use
-`windows-rs`. Exact versions, license texts, and transitive dependencies must
-be generated from the committed `Cargo.lock` before distributing binaries.
+`windows-rs`. Target-filtered resolved package versions, SPDX expressions, and
+hashes of source license files are recorded under
+[`docs/dependency-inventory/`](docs/dependency-inventory/). Regenerate or check
+them with `scripts/generate_dependency_inventory.py` after dependency changes.
+This inventory does not include license texts in distributable packages or
+replace a complete license and attribution audit. Binary redistribution remains
+blocked until that audit is finished.
 
 The application bundles Noto Sans as a font asset:
 
@@ -28,3 +33,6 @@ No Cirro source tree, binaries, assets, or Capture skill text are included in
 this project. The implementation and skill instructions are being written as
 original work from the approved behavioral requirements and public platform
 documentation.
+
+`assets/takequill-icon.svg` is original TakeQuill project artwork and is
+licensed under the repository's MIT `LICENSE`.
