@@ -12,10 +12,12 @@ commands and native backends are not yet available in this foundation.
 ## Agent workflows
 
 The canonical agent skills live in [`skills/`](skills/). They provide setup,
-demo planning, editing, and validation guidance. The Codex manifest is at
-`.codex-plugin/plugin.json`. Host-specific discovery has not yet been verified;
-see [`docs/host-support.md`](docs/host-support.md) for the evidence matrix and
-[`docs/capture-workflows.md`](docs/capture-workflows.md) for workflow gaps.
+demo planning, editing, and validation guidance. The Codex repository
+marketplace is at `.agents/plugins/marketplace.json`; the plugin manifest is
+at `.codex-plugin/plugin.json`. See [`docs/agent-install.md`](docs/agent-install.md)
+for project-local packaging and [`docs/host-support.md`](docs/host-support.md)
+for host discovery evidence and [`docs/capture-workflows.md`](docs/capture-workflows.md)
+for workflow gaps.
 
 ## Development
 
