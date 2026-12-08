@@ -4,9 +4,12 @@ TakeQuill currently implements the commands below. The CLI is still in
 development; platform and test evidence is tracked separately in
 [`host-support.md`](host-support.md).
 
-All commands accept `--json`. Success writes a versioned JSON envelope to
-stdout. JSON errors use the same envelope and exit with code 2; without
-`--json`, errors go to stderr. Output files must not already exist. The CLI
+All commands accept `--json`. With that flag, success and error results use a
+versioned JSON envelope on stdout, and errors exit with code 2. Without
+`--json`, successes write pretty JSON and errors go to stderr. Recording
+progress markers are written to stderr in both modes: `record_ready` reports
+the first encoded frame, then `record_progress` reports every 300 encoded
+frames (10 seconds at 30 fps). Output files must not already exist. The CLI
 prints usage for an empty or unknown command; a dedicated `--help` option is
 not implemented yet.
 
@@ -17,8 +20,8 @@ not implemented yet.
 | `takequill validate PROJECT.json` | one project file | Validates project structure, source duration, and optional audio stream. |
 | `takequill preview PROJECT.json --at-ms N --output FRAME.png` | montage time in non-negative milliseconds | Composes one PNG frame. |
 | `takequill render PROJECT.json --output VIDEO.webm` | output path | Renders VP9 WebM; if the project references audio, includes Opus audio. |
-| `takequill screenshot (--window NAME \| --screen [INDEX]) --output FRAME.png` | choose one source | Captures one PNG frame; result includes `path`, `width`, and `height`. Capture does not redact sensitive content. |
-| `takequill record (--window NAME \| --screen [INDEX]) --duration-ms N --output VIDEO.webm` | positive duration in milliseconds; choose one source | Records at 30 fps to VP9 WebM with no audio capture; result includes `frames`, `source_frames`, `duration_ms`, and `stop_reason`. Capture does not redact sensitive content. |
+| `takequill screenshot` | `--window NAME` or `--screen [INDEX]`; required `--output FRAME.png` | Captures one PNG frame; result includes `path`, `width`, and `height`. Capture does not redact sensitive content. |
+| `takequill record` | `--window NAME` or `--screen [INDEX]`; required `--duration-ms N` and `--output VIDEO.webm` | Records at 30 fps to VP9 WebM with no audio capture; result includes `frames`, `source_frames`, `duration_ms`, and `stop_reason`. Capture does not redact sensitive content. |
 
 Examples:
 
@@ -39,7 +42,8 @@ screen capture. Screen indices are 1-based on Windows and macOS, and an omitted
 index selects the primary display. On Wayland, use `--screen` without an index
 to open the portal's monitor picker; numeric monitor indices are rejected.
 Check `takequill doctor --json` first and review the platform evidence before
-relying on a capture path. Recording also requires FFmpeg with `libvpx-vp9`.
+relying on a capture path. Recording also requires FFmpeg, ffprobe, and
+`libvpx-vp9`.
 The current capture commands do not redact pixels; review the target window and
 screen before saving or sharing any output.
 
