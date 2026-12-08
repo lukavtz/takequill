@@ -249,7 +249,8 @@ fn valid_color(value: &str) -> bool {
 }
 
 pub fn resolve_media_path(project_dir: &Path, path: &str) -> AppResult<PathBuf> {
-    if path.is_empty() || path.contains('\0') || has_uri_scheme(path) || is_unc(path) {
+    if path.is_empty() || path.contains('\0') || has_uri_scheme(path) || is_network_path_text(path)
+    {
         return Err(AppError::new(
             "non_local_source",
             "media references must be ordinary local file paths",
@@ -263,6 +264,12 @@ pub fn resolve_media_path(project_dir: &Path, path: &str) -> AppResult<PathBuf> 
     };
     let canonical = fs::canonicalize(resolved)
         .map_err(|_| AppError::io("source_not_found", "media file could not be opened"))?;
+    if is_network_path(&canonical) {
+        return Err(AppError::new(
+            "non_local_source",
+            "media references must resolve to ordinary local files",
+        ));
+    }
     let metadata = fs::metadata(&canonical)
         .map_err(|_| AppError::io("source_not_found", "media file could not be opened"))?;
     if !metadata.is_file() {
@@ -294,6 +301,34 @@ fn has_uri_scheme(path: &str) -> bool {
     false
 }
 
-fn is_unc(path: &str) -> bool {
+fn is_network_path(path: &Path) -> bool {
+    is_network_path_text(&path.as_os_str().to_string_lossy())
+}
+
+fn is_network_path_text(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    if lower.starts_with("\\\\?\\unc\\") || lower.starts_with("\\\\.\\") {
+        return true;
+    }
+    if let Some(local) = lower.strip_prefix("\\\\?\\") {
+        let bytes = local.as_bytes();
+        return !(bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/'));
+    }
     path.starts_with("\\\\") || path.starts_with("//")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_network_path_text;
+
+    #[test]
+    fn windows_unc_and_device_paths_are_rejected_but_local_extended_drive_is_allowed() {
+        assert!(is_network_path_text(r"\\server\share\clip.webm"));
+        assert!(is_network_path_text(r"\\?\UNC\server\share\clip.webm"));
+        assert!(is_network_path_text(r"\\.\pipe\ffmpeg"));
+        assert!(!is_network_path_text(r"\\?\C:\Users\demo\clip.webm"));
+    }
 }

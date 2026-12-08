@@ -1,7 +1,13 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$ExecutablePath,
-    [string]$ArtifactsPath = (Join-Path $env:TEMP ("TakeQuill-WindowsSmoke-{0}" -f (Get-Date -Format 'yyyyMMdd-HHmmss')))
+    [string]$ArtifactsPath = (Join-Path $env:TEMP ("TakeQuill-WindowsSmoke-{0}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))),
+    [ValidateRange(0, 3600000)]
+    [int]$StressDurationMs = 0,
+    [ValidateRange(0, 30)]
+    [int]$CancelAfterSeconds = 0,
+    [switch]$SignalOnly,
+    [int]$SignalProcessId = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,11 +65,55 @@ if (-not ('TakeQuillSmokeNative' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public static class TakeQuillSmokeNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
     [DllImport("user32.dll")]
     public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
         int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool FreeConsole();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GenerateConsoleCtrlEvent(uint eventType, uint processGroupId);
 }
 '@
+}
+
+if ($SignalOnly) {
+    [void][TakeQuillSmokeNative]::FreeConsole()
+    if (-not [TakeQuillSmokeNative]::AttachConsole([uint32]$SignalProcessId)) {
+        [Console]::Error.WriteLine("AttachConsole failed with Win32 $([Runtime.InteropServices.Marshal]::GetLastWin32Error()).")
+        exit 2
+    }
+    [void][TakeQuillSmokeNative]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)
+    if (-not [TakeQuillSmokeNative]::GenerateConsoleCtrlEvent(0, 0)) {
+        [Console]::Error.WriteLine("GenerateConsoleCtrlEvent failed with Win32 $([Runtime.InteropServices.Marshal]::GetLastWin32Error()).")
+        exit 3
+    }
+    [void][TakeQuillSmokeNative]::FreeConsole()
+    exit 0
+}
+
+function Get-WindowBounds {
+    param([IntPtr]$Handle)
+    $rect = New-Object TakeQuillSmokeNative+Rect
+    if (-not [TakeQuillSmokeNative]::GetWindowRect($Handle, [ref]$rect)) {
+        throw 'Could not query the generated test window bounds.'
+    }
+    [pscustomobject]@{
+        Width = $rect.Right - $rect.Left
+        Height = $rect.Bottom - $rect.Top
+    }
 }
 
 function Start-GeneratedWindow {
@@ -87,7 +137,8 @@ function Invoke-TakeQuill {
     param(
         [string[]]$Arguments,
         [string]$Name,
-        [switch]$WaitForResult
+        [switch]$WaitForResult,
+        [switch]$HiddenConsole
     )
 
     $stdoutPath = Join-Path $resolvedArtifacts "$Name.stdout.json"
@@ -95,11 +146,15 @@ function Invoke-TakeQuill {
     $quotedArguments = foreach ($argument in $Arguments) {
         '"' + $argument.Replace('"', '\"') + '"'
     }
-    $process = Start-Process -FilePath $resolvedExecutable `
-        -ArgumentList ($quotedArguments -join ' ') `
-        -PassThru `
-        -RedirectStandardOutput $stdoutPath `
-        -RedirectStandardError $stderrPath
+    $startParams = @{
+        FilePath = $resolvedExecutable
+        ArgumentList = ($quotedArguments -join ' ')
+        PassThru = $true
+        RedirectStandardOutput = $stdoutPath
+        RedirectStandardError = $stderrPath
+    }
+    if ($HiddenConsole) { $startParams.WindowStyle = 'Normal' }
+    $process = Start-Process @startParams
     $exitCode = $null
     if ($WaitForResult) {
         $process.WaitForExit()
@@ -139,13 +194,14 @@ function Assert-Png {
 }
 
 function Assert-WebmDuration {
-    param([string]$Path)
+    param([string]$Path, [double]$ExpectedSeconds = 10)
     $probe = & ffprobe -v error -show_entries format=duration:stream=codec_name,width,height -of json $Path
     if ($LASTEXITCODE -ne 0) { throw "ffprobe failed: $probe" }
     $media = $probe | ConvertFrom-Json
     $duration = [double]$media.format.duration
-    if ($media.streams.Count -eq 0 -or $duration -lt 9.5 -or $duration -gt 10.5) {
-        throw "Expected a 10-second video; got $($media.format.duration) seconds."
+    $tolerance = [Math]::Max(0.5, $ExpectedSeconds * 0.002)
+    if ($media.streams.Count -eq 0 -or $duration -lt ($ExpectedSeconds - $tolerance) -or $duration -gt ($ExpectedSeconds + $tolerance)) {
+        throw "Expected a $ExpectedSeconds-second video; got $($media.format.duration) seconds."
     }
     if ($media.streams[0].codec_name -ne 'vp9') {
         throw "Expected VP9 output; got $($media.streams[0].codec_name)."
@@ -183,6 +239,124 @@ try {
         throw 'screenshot returned invalid dimensions.'
     }
 
+    if ($CancelAfterSeconds -gt 0) {
+        $cancelVideo = Join-Path $resolvedArtifacts 'generated-cancel.webm'
+        $cancel = Invoke-TakeQuill -Arguments @(
+            'record', '--window', $windowId, '--duration-ms', '600000', '--output', $cancelVideo, '--json'
+        ) -Name 'record-cancel' -WaitForResult:$false -HiddenConsole
+        $readyDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        [string]$cancelStderr = [string]::Empty
+        while ([DateTime]::UtcNow -lt $readyDeadline -and
+            [string]::IsNullOrEmpty($cancelStderr)) {
+            $cancelStderr = [string](Get-Content -Raw -LiteralPath $cancel.Stderr)
+            $cancel.Process.Refresh()
+            if ($cancel.Process.HasExited) { throw 'Recorder exited before reporting readiness.' }
+            Start-Sleep -Milliseconds 100
+        }
+        $cancelStderr = [string](Get-Content -Raw -LiteralPath $cancel.Stderr)
+        if ([string]::IsNullOrEmpty($cancelStderr) -or -not $cancelStderr.Contains('record_ready')) {
+            throw 'Recorder did not report readiness within 15 seconds.'
+        }
+        Start-Sleep -Seconds $CancelAfterSeconds
+        $signalHelper = Start-Process -FilePath $powershellExe -WindowStyle Hidden -PassThru -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
+            '-ExecutablePath', $resolvedExecutable, '-ArtifactsPath', $resolvedArtifacts,
+            '-SignalOnly', '-SignalProcessId', [string]$cancel.Process.Id
+        )
+        $signalHelper.WaitForExit()
+        $signalHelper.Refresh()
+        if ($signalHelper.ExitCode -ne 0) {
+            throw "Private-console signal helper failed with exit code $($signalHelper.ExitCode)."
+        }
+        $cancel.Process.WaitForExit()
+        $cancel.Process.Refresh()
+        $cancel.ExitCode = [int]$cancel.Process.ExitCode
+        if ($cancel.ExitCode -ne 0) { throw "Cancelled record failed: $(Get-Content -Raw -LiteralPath $cancel.Stderr)" }
+        $cancelJson = Read-CliJson $cancel
+        if ($cancelJson.version -ne 1 -or $cancelJson.ok -ne $true -or
+            $cancelJson.result.stop_reason -ne 'user_stopped' -or $cancelJson.result.frames -le 0) {
+            throw "Expected user_stopped after Ctrl+C: $(Get-Content -Raw -LiteralPath $cancel.Stdout)"
+        }
+        $decoded = & ffmpeg -hide_banner -loglevel error -i $cancelVideo -f null - 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "Cancelled output did not decode completely: $decoded" }
+        [pscustomobject]@{
+            status = 'cancel_passed'
+            executable = $resolvedExecutable
+            artifacts = $resolvedArtifacts
+            doctor = $doctorJson
+            screenshot = $screenshotJson
+            cancel_record = $cancelJson
+            decoded = $true
+            stderr = Get-Content -Raw -LiteralPath $cancel.Stderr
+        } | ConvertTo-Json -Depth 8
+        return
+    }
+
+    if ($StressDurationMs -gt 0) {
+        $stressVideo = Join-Path $resolvedArtifacts 'generated-stress.webm'
+        $stress = Invoke-TakeQuill -Arguments @(
+            'record', '--window', $windowId, '--duration-ms', [string]$StressDurationMs,
+            '--output', $stressVideo, '--json'
+        ) -Name 'record-stress' -WaitForResult:$false
+        $samples = [System.Collections.Generic.List[object]]::new()
+        $sampleClock = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $stress.Process.HasExited) {
+            Start-Sleep -Seconds 60
+            $stress.Process.Refresh()
+            if (-not $stress.Process.HasExited) {
+                $samples.Add([pscustomobject]@{
+                    elapsed_seconds = [int]$sampleClock.Elapsed.TotalSeconds
+                    process = 'takequill'
+                    working_set_bytes = [long]$stress.Process.WorkingSet64
+                    cpu_seconds = [double]$stress.Process.TotalProcessorTime.TotalSeconds
+                    stderr_tail = (Get-Content -Tail 2 -LiteralPath $stress.Stderr) -join ' | '
+                })
+                $childProcesses = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($stress.Process.Id)" -ErrorAction SilentlyContinue)
+                foreach ($child in $childProcesses) {
+                    $childProcess = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+                    if ($null -ne $childProcess) {
+                        $samples.Add([pscustomobject]@{
+                            elapsed_seconds = [int]$sampleClock.Elapsed.TotalSeconds
+                            process = $childProcess.ProcessName
+                            working_set_bytes = [long]$childProcess.WorkingSet64
+                            cpu_seconds = [double]$childProcess.TotalProcessorTime.TotalSeconds
+                            stderr_tail = $null
+                        })
+                    }
+                }
+            }
+        }
+        $stress.Process.Refresh()
+        $stress.ExitCode = [int]$stress.Process.ExitCode
+        if ($stress.ExitCode -ne 0) {
+            throw "Stress record failed: $(Get-Content -Raw -LiteralPath $stress.Stderr)"
+        }
+        $stressJson = Read-CliJson $stress
+        $actualEncodedSeconds = $stressJson.result.duration_ms / 1000.0
+        if ($stressJson.version -ne 1 -or $stressJson.ok -ne $true -or
+            $stressJson.result.stop_reason -ne 'duration_reached' -or
+            $stressJson.result.frames -le 0 -or
+            [Math]::Abs($stressJson.result.duration_ms - ($stressJson.result.frames * 1000 / 30)) -gt 34 -or
+            $stressJson.result.elapsed_ms -lt ($StressDurationMs - 1000) -or
+            $stressJson.result.source_frames -le 1) {
+            throw "Stress record returned unexpected result: $(Get-Content -Raw -LiteralPath $stress.Stdout)"
+        }
+        $stressMedia = Assert-WebmDuration -Path $stressVideo -ExpectedSeconds $actualEncodedSeconds
+        [pscustomobject]@{
+            status = 'stress_passed'
+            executable = $resolvedExecutable
+            artifacts = $resolvedArtifacts
+            doctor = $doctorJson
+            screenshot = $screenshotJson
+            stress_record = $stressJson
+            media = $stressMedia
+            process_samples = @($samples)
+            child_exit_code = $stress.ExitCode
+            stderr = Get-Content -Raw -LiteralPath $stress.Stderr
+        } | ConvertTo-Json -Depth 8
+        return
+    }
+
     $durationVideo = Join-Path $resolvedArtifacts 'generated-motion-10s.webm'
     $durationRecord = Invoke-TakeQuill -Arguments @(
         'record', '--window', $windowId, '--duration-ms', '10000', '--output', $durationVideo, '--json'
@@ -202,10 +376,16 @@ try {
         'record', '--window', $windowId, '--duration-ms', '10000', '--output', $resizeVideo, '--json'
     ) -Name 'record-resize' -WaitForResult:$false
     Start-Sleep -Milliseconds 1500
+    $beforeResize = Get-WindowBounds -Handle $windowProcess.MainWindowHandle
     $resizeApplied = [TakeQuillSmokeNative]::SetWindowPos(
         $windowProcess.MainWindowHandle, [IntPtr]::Zero, 620, 320, 900, 520, 0x0004
     )
     if (-not $resizeApplied) { throw 'Could not resize the generated test window.' }
+    Start-Sleep -Milliseconds 250
+    $afterResize = Get-WindowBounds -Handle $windowProcess.MainWindowHandle
+    if ($afterResize.Width -eq $beforeResize.Width -and $afterResize.Height -eq $beforeResize.Height) {
+        throw "Generated test window bounds did not change: $($beforeResize.Width)x$($beforeResize.Height)."
+    }
     $resizeRecord.Process.WaitForExit()
     $resizeRecord.Process.Refresh()
     $resizeRecord.ExitCode = [int]$resizeRecord.Process.ExitCode

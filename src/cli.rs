@@ -293,11 +293,19 @@ fn render(parsed: &ParsedArgs) -> AppResult<Value> {
         montage_duration,
         loaded.audio_path.as_deref(),
         temp.path(),
+        media::EncoderOptions {
+            mode: media::EncodeMode::Offline,
+            isolate_console: false,
+        },
     )?;
-    let mut encoder_stdin = encoder
-        .stdin
-        .take()
-        .ok_or_else(|| AppError::io("ffmpeg_pipe_failed", "encoder input pipe was unavailable"))?;
+    let Some(mut encoder_stdin) = encoder.stdin.take() else {
+        let _ = encoder.kill();
+        let _ = encoder.wait();
+        return Err(AppError::io(
+            "ffmpeg_pipe_failed",
+            "encoder input pipe was unavailable",
+        ));
+    };
     let output_frames = match write_project_frames(
         &loaded,
         &clip_ranges,
@@ -356,9 +364,14 @@ fn write_project_frames(
             continue;
         }
         let mut decoder = media::start_clip_decoder(&loaded.source_path, *start_ms, frame_count)?;
-        let mut decoder_stdout = decoder.stdout.take().ok_or_else(|| {
-            AppError::io("ffmpeg_pipe_failed", "decoder output pipe was unavailable")
-        })?;
+        let Some(mut decoder_stdout) = decoder.stdout.take() else {
+            let _ = decoder.kill();
+            let _ = decoder.wait();
+            return Err(AppError::io(
+                "ffmpeg_pipe_failed",
+                "decoder output pipe was unavailable",
+            ));
+        };
         for _ in 0..frame_count {
             if decoder_stdout.read_exact(&mut raw).is_err() {
                 let _ = decoder.kill();
@@ -369,13 +382,20 @@ fn write_project_frames(
                 ));
             }
             let montage_ms = output_frames.saturating_mul(1000) / 30;
-            let composed = compositor::compose_rgba(
+            let composed = match compositor::compose_rgba(
                 &raw,
                 source_width,
                 source_height,
                 &loaded.project.effects,
                 montage_ms,
-            )?;
+            ) {
+                Ok(composed) => composed,
+                Err(error) => {
+                    let _ = decoder.kill();
+                    let _ = decoder.wait();
+                    return Err(error);
+                }
+            };
             if encoder_stdin.write_all(composed.as_raw()).is_err() {
                 let _ = decoder.kill();
                 let _ = decoder.wait();
@@ -452,8 +472,11 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
                 "capture did not return a frame within five seconds",
             )
         })?;
+    let record_origin = Instant::now();
     let first_width = first.width;
     let first_height = first.height;
+    let mut composed =
+        compositor::compose_rgba_owned(first.rgba, first_width, first_height, &[], 0)?;
     let (width, height) = compositor::output_dimensions(first_width, first_height)?;
     let frame_count = u64::try_from((u128::from(duration_ms) * 30).div_ceil(1000))
         .map_err(|_| AppError::new("invalid_duration", "recording duration is too long"))?;
@@ -470,26 +493,40 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
     })?;
     let temp = NamedTempFile::new_in(output_parent(&output_path))
         .map_err(|_| AppError::io("output_write_failed", "could not create temporary output"))?;
-    let mut encoder =
-        media::start_encoder(width, height, frame_count, duration_ms, None, temp.path())?;
-    let mut encoder_stdin = encoder
-        .stdin
-        .take()
-        .ok_or_else(|| AppError::io("ffmpeg_pipe_failed", "encoder input pipe was unavailable"))?;
+    let mut encoder = media::start_encoder(
+        width,
+        height,
+        frame_count,
+        duration_ms,
+        None,
+        temp.path(),
+        media::EncoderOptions {
+            mode: media::EncodeMode::Realtime,
+            isolate_console: true,
+        },
+    )?;
+    let Some(mut encoder_stdin) = encoder.stdin.take() else {
+        let _ = encoder.kill();
+        let _ = encoder.wait();
+        return Err(AppError::io(
+            "ffmpeg_pipe_failed",
+            "encoder input pipe was unavailable",
+        ));
+    };
 
     let mut output_frames = 0_u64;
     let mut source_frames = 1_u64;
     let mut stop_reason = "duration_reached";
-    let mut frame = first;
-    let record_start = Instant::now();
     while output_frames < frame_count {
         if stop.load(std::sync::atomic::Ordering::SeqCst) {
             stop_reason = "user_stopped";
             break;
         }
-        let at_ms = output_frames.saturating_mul(1000) / 30;
-        let composed =
-            compositor::compose_rgba(&frame.rgba, frame.width, frame.height, &[], at_ms)?;
+        if output_frames > 0 && Instant::now() >= record_origin + Duration::from_millis(duration_ms)
+        {
+            stop_reason = "duration_reached";
+            break;
+        }
         if encoder_stdin.write_all(composed.as_raw()).is_err() {
             let _ = encoder.kill();
             let _ = encoder.wait();
@@ -499,11 +536,22 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
             ));
         }
         output_frames += 1;
+        if output_frames == 1 {
+            eprintln!("record_ready source_frames={source_frames} encoded_frames={output_frames}");
+        } else if output_frames.is_multiple_of(300) {
+            eprintln!(
+                "record_progress source_frames={source_frames} encoded_frames={output_frames}"
+            );
+        }
+        if Instant::now() >= record_origin + Duration::from_millis(duration_ms) {
+            stop_reason = "duration_reached";
+            break;
+        }
         if output_frames >= frame_count {
             break;
         }
         let deadline =
-            record_start + Duration::from_nanos(output_frames.saturating_mul(1_000_000_000) / 30);
+            record_origin + Duration::from_nanos(output_frames.saturating_mul(1_000_000_000) / 30);
         let mut polled = false;
         loop {
             if stop.load(std::sync::atomic::Ordering::SeqCst) {
@@ -521,7 +569,20 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
                         stop_reason = "source_resized";
                         break;
                     }
-                    frame = next;
+                    composed = match compositor::compose_rgba_owned(
+                        next.rgba,
+                        first_width,
+                        first_height,
+                        &[],
+                        output_frames.saturating_mul(1000) / 30,
+                    ) {
+                        Ok(composed) => composed,
+                        Err(error) => {
+                            let _ = encoder.kill();
+                            let _ = encoder.wait();
+                            return Err(error);
+                        }
+                    };
                     source_frames += 1;
                 }
                 Ok(None) => {
@@ -556,6 +617,7 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
             break;
         }
     }
+    let capture_elapsed_ms = u64::try_from(record_origin.elapsed().as_millis()).unwrap_or(u64::MAX);
     drop(encoder_stdin);
     let encoder_status = encoder
         .wait()
@@ -567,6 +629,9 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
         ));
     }
     let actual_duration_ms = output_frames.saturating_mul(1000) / 30;
+    let elapsed_ms = u64::try_from(record_origin.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let duration_overrun_ms = elapsed_ms.saturating_sub(duration_ms);
+    let capture_overrun_ms = capture_elapsed_ms.saturating_sub(duration_ms);
     temp.as_file()
         .sync_all()
         .map_err(|_| AppError::io("output_write_failed", "could not flush temporary output"))?;
@@ -579,6 +644,11 @@ fn record(parsed: &ParsedArgs) -> AppResult<Value> {
         "frames":output_frames,
         "source_frames":source_frames,
         "duration_ms":actual_duration_ms,
+        "requested_duration_ms":duration_ms,
+        "capture_elapsed_ms":capture_elapsed_ms,
+        "elapsed_ms":elapsed_ms,
+        "duration_overrun_ms":duration_overrun_ms,
+        "capture_overrun_ms":capture_overrun_ms,
         "stop_reason":stop_reason
     }))
 }

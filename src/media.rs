@@ -1,4 +1,6 @@
-use std::path::Path;
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use serde_json::Value;
@@ -13,6 +15,139 @@ pub struct ToolStatus {
     pub version: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncodeMode {
+    Realtime,
+    Offline,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct EncoderOptions {
+    pub mode: EncodeMode,
+    pub isolate_console: bool,
+}
+
+pub fn resolve_tool(tool: &str) -> Option<PathBuf> {
+    let path_value = std::env::var_os("PATH")?;
+    let current_dir = std::env::current_dir().ok()?;
+    find_tool_in_path(tool, &path_value, &current_dir)
+}
+
+fn find_tool_in_path(tool: &str, path_value: &OsStr, current_dir: &Path) -> Option<PathBuf> {
+    let current_dir = fs::canonicalize(current_dir).ok()?;
+    let executable = if cfg!(windows) && !tool.to_ascii_lowercase().ends_with(".exe") {
+        format!("{tool}.exe")
+    } else {
+        tool.to_owned()
+    };
+    for entry in std::env::split_paths(path_value) {
+        if !entry.is_absolute() {
+            continue;
+        }
+        let Ok(directory) = fs::canonicalize(entry) else {
+            continue;
+        };
+        if same_path(&directory, &current_dir) {
+            continue;
+        }
+        if is_network_path(&directory) {
+            continue;
+        }
+        let candidate = directory.join(&executable);
+        let Ok(candidate) = fs::canonicalize(candidate) else {
+            continue;
+        };
+        if candidate.is_file()
+            && !candidate
+                .parent()
+                .is_some_and(|parent| same_path(parent, &current_dir))
+            && !is_network_path(&candidate)
+        {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn same_path(path: &Path, base: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let path = path.to_string_lossy().to_ascii_lowercase();
+        path == base.to_string_lossy().to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        path == base
+    }
+}
+
+#[cfg(test)]
+mod tool_resolution_tests {
+    use super::find_tool_in_path;
+    use std::{ffi::OsStr, fs, path::Path};
+
+    #[test]
+    fn skips_relative_and_current_directory_path_entries() {
+        let sandbox = tempfile::tempdir().unwrap();
+        let cwd = sandbox.path().join("work");
+        let trusted = sandbox.path().join("trusted");
+        fs::create_dir_all(&cwd).unwrap();
+        fs::create_dir_all(&trusted).unwrap();
+        let executable = if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        fs::write(cwd.join(executable), b"not executed").unwrap();
+        fs::write(trusted.join(executable), b"not executed").unwrap();
+
+        let entries = std::env::join_paths([OsStr::new("."), cwd.as_os_str()]).unwrap();
+        assert!(find_tool_in_path("ffmpeg", &entries, &cwd).is_none());
+
+        let entries = std::env::join_paths([cwd.as_os_str(), trusted.as_os_str()]).unwrap();
+        assert_eq!(
+            find_tool_in_path("ffmpeg", &entries, &cwd).as_deref(),
+            fs::canonicalize(trusted.join(executable)).ok().as_deref()
+        );
+        assert!(Path::new(&find_tool_in_path("ffmpeg", &entries, &cwd).unwrap()).is_absolute());
+    }
+}
+
+fn isolate_from_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW keeps this FFmpeg process out of the user's console
+        // process group while stdin/stdout pipes continue carrying media data.
+        command.creation_flags(0x0800_0000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+}
+
+fn is_network_path(path: &Path) -> bool {
+    let value = path.as_os_str().to_string_lossy();
+    is_network_path_text(&value)
+}
+
+fn is_network_path_text(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    if lower.starts_with("\\\\?\\unc\\") || lower.starts_with("\\\\.\\") {
+        return true;
+    }
+    if let Some(local) = lower.strip_prefix("\\\\?\\") {
+        let bytes = local.as_bytes();
+        return !(bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && matches!(bytes[2], b'\\' | b'/'));
+    }
+    value.starts_with("\\\\") || value.starts_with("//")
+}
+
 pub fn ffmpeg_status() -> ToolStatus {
     tool_version("ffmpeg")
 }
@@ -22,7 +157,13 @@ pub fn ffprobe_status() -> ToolStatus {
 }
 
 fn tool_version(tool: &str) -> ToolStatus {
-    let output = Command::new(tool)
+    let Some(path) = resolve_tool(tool) else {
+        return ToolStatus {
+            available: false,
+            version: None,
+        };
+    };
+    let output = Command::new(path)
         .arg("-version")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -47,7 +188,10 @@ fn tool_version(tool: &str) -> ToolStatus {
 }
 
 pub fn vp9_encoder_available() -> bool {
-    let Ok(output) = Command::new("ffmpeg")
+    let Some(ffmpeg) = resolve_tool("ffmpeg") else {
+        return false;
+    };
+    let Ok(output) = Command::new(ffmpeg)
         .args(["-hide_banner", "-encoders"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -66,7 +210,10 @@ pub fn opus_encoder_available() -> bool {
 }
 
 fn encoder_available(name: &str) -> bool {
-    let Ok(output) = Command::new("ffmpeg")
+    let Some(ffmpeg) = resolve_tool("ffmpeg") else {
+        return false;
+    };
+    let Ok(output) = Command::new(ffmpeg)
         .args(["-hide_banner", "-encoders"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -81,7 +228,9 @@ fn encoder_available(name: &str) -> bool {
 }
 
 pub fn probe(path: &Path) -> AppResult<Value> {
-    let output = Command::new("ffprobe")
+    let ffprobe = resolve_tool("ffprobe")
+        .ok_or_else(|| AppError::io("ffprobe_unavailable", "ffprobe could not be located"))?;
+    let output = Command::new(ffprobe)
         .args([
             "-v",
             "error",
@@ -164,8 +313,10 @@ pub fn validate_audio(info: &Value) -> AppResult<()> {
 }
 
 pub fn decode_png(path: &Path, time_ms: u64, output: &mut Vec<u8>) -> AppResult<()> {
+    let ffmpeg = resolve_tool("ffmpeg")
+        .ok_or_else(|| AppError::io("ffmpeg_unavailable", "ffmpeg could not be located"))?;
     let seek = format!("{:.3}", time_ms as f64 / 1000.0);
-    let result = Command::new("ffmpeg")
+    let result = Command::new(ffmpeg)
         .args([
             "-hide_banner",
             "-loglevel",
@@ -217,10 +368,12 @@ pub fn decode_png(path: &Path, time_ms: u64, output: &mut Vec<u8>) -> AppResult<
 }
 
 pub fn start_clip_decoder(path: &Path, start_ms: u64, frame_count: u64) -> AppResult<Child> {
+    let ffmpeg = resolve_tool("ffmpeg")
+        .ok_or_else(|| AppError::io("ffmpeg_unavailable", "ffmpeg could not be located"))?;
     let start = format!("{:.3}", start_ms as f64 / 1000.0);
     let frames = frame_count.to_string();
     let filter = format!("fps=30,tpad=stop_mode=clone:stop_duration=1,trim=end_frame={frames}");
-    Command::new("ffmpeg")
+    Command::new(ffmpeg)
         .args([
             "-hide_banner",
             "-loglevel",
@@ -266,10 +419,13 @@ pub fn start_encoder(
     duration_ms: u64,
     audio_path: Option<&Path>,
     output_path: &Path,
+    options: EncoderOptions,
 ) -> AppResult<Child> {
+    let ffmpeg = resolve_tool("ffmpeg")
+        .ok_or_else(|| AppError::io("ffmpeg_unavailable", "ffmpeg could not be located"))?;
     let video_size = format!("{width}x{height}");
     let frames = frame_count.to_string();
-    let mut command = Command::new("ffmpeg");
+    let mut command = Command::new(ffmpeg);
     command.args([
         "-hide_banner",
         "-loglevel",
@@ -314,13 +470,17 @@ pub fn start_encoder(
     } else {
         command.args(["-an", "-map", "0:v:0"]);
     }
+    let (deadline, cpu_used) = match options.mode {
+        EncodeMode::Realtime => ("realtime", "8"),
+        EncodeMode::Offline => ("good", "2"),
+    };
     command.args([
         "-c:v",
         "libvpx-vp9",
         "-deadline",
-        "good",
+        deadline,
         "-cpu-used",
-        "2",
+        cpu_used,
         "-b:v",
         "0",
         "-crf",
@@ -338,7 +498,11 @@ pub fn start_encoder(
         .arg(output_path)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    if options.isolate_console {
+        isolate_from_console(&mut command);
+    }
+    command
         .spawn()
         .map_err(|_| AppError::io("ffmpeg_unavailable", "ffmpeg could not be started"))
 }
@@ -419,7 +583,9 @@ pub fn validate_rendered_output(path: &Path, with_audio: bool) -> AppResult<()> 
         ));
     }
 
-    let mut command = Command::new("ffmpeg");
+    let ffmpeg = resolve_tool("ffmpeg")
+        .ok_or_else(|| AppError::io("ffmpeg_unavailable", "ffmpeg could not be located"))?;
+    let mut command = Command::new(ffmpeg);
     command.args([
         "-hide_banner",
         "-loglevel",
@@ -459,7 +625,11 @@ pub fn validate_rendered_output(path: &Path, with_audio: bool) -> AppResult<()> 
 
 #[cfg(test)]
 mod tests {
-    use super::clip_frame_counts;
+    use std::{ffi::OsStr, fs};
+
+    use tempfile::tempdir;
+
+    use super::{clip_frame_counts, find_tool_in_path};
 
     #[test]
     fn clip_frame_counts_share_cumulative_boundaries() {
@@ -467,5 +637,35 @@ mod tests {
         let counts = clip_frame_counts(&clips).unwrap();
         assert_eq!(counts, [1, 0, 1, 1]);
         assert_eq!(counts.iter().sum::<u64>(), 3);
+    }
+
+    #[test]
+    fn executable_lookup_skips_current_and_relative_path_entries() {
+        let directory = tempdir().unwrap();
+        let working = directory.path().join("working directory");
+        let trusted = directory.path().join("trusted tools");
+        fs::create_dir(&working).unwrap();
+        fs::create_dir(&trusted).unwrap();
+        let executable = if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
+        fs::write(
+            working.join(executable),
+            b"untrusted current directory tool",
+        )
+        .unwrap();
+        fs::write(trusted.join(executable), b"trusted path tool").unwrap();
+        let path_value = std::env::join_paths([&working, &trusted]).unwrap();
+
+        let resolved = find_tool_in_path("ffmpeg", &path_value, &working).unwrap();
+        assert_eq!(
+            resolved,
+            fs::canonicalize(trusted.join(executable)).unwrap()
+        );
+
+        let relative_path = std::env::join_paths([OsStr::new("trusted tools")]).unwrap();
+        assert!(find_tool_in_path("ffmpeg", &relative_path, &working).is_none());
     }
 }

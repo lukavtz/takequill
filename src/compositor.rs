@@ -38,6 +38,16 @@ pub fn compose_rgba(
     effects: &[Effect],
     montage_ms: u64,
 ) -> AppResult<RgbaImage> {
+    compose_rgba_owned(pixels.to_vec(), width, height, effects, montage_ms)
+}
+
+pub fn compose_rgba_owned(
+    pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+    effects: &[Effect],
+    montage_ms: u64,
+) -> AppResult<RgbaImage> {
     let expected_len = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|pixels| pixels.checked_mul(4))
@@ -48,7 +58,7 @@ pub fn compose_rgba(
             "RGBA frame buffer length does not match dimensions",
         ));
     }
-    let mut image = RgbaImage::from_raw(width, height, pixels.to_vec())
+    let mut image = RgbaImage::from_raw(width, height, pixels)
         .ok_or_else(|| AppError::io("invalid_frame", "RGBA frame dimensions are invalid"))?;
     let (output_width, output_height) = output_dimensions(image.width(), image.height())?;
 
@@ -79,9 +89,23 @@ pub fn compose_rgba(
         image = crop_zoom(image, rect, scale);
     }
 
-    let resized = imageops::resize(&image, output_width, output_height, FilterType::Lanczos3);
-    let mut canvas = RgbaImage::from_pixel(output_width, output_height, Rgba([0, 0, 0, 255]));
-    imageops::overlay(&mut canvas, &resized, 0, 0);
+    let resized = if image.dimensions() == (output_width, output_height) {
+        image
+    } else {
+        imageops::resize(&image, output_width, output_height, FilterType::Lanczos3)
+    };
+    let mut canvas = if resized.pixels().all(|pixel| pixel[3] == 255) {
+        resized
+    } else {
+        let mut opaque = RgbaImage::from_pixel(output_width, output_height, Rgba([0, 0, 0, 255]));
+        for (destination, source) in opaque.pixels_mut().zip(resized.pixels()) {
+            let alpha = u16::from(source[3]);
+            for channel in 0..3 {
+                destination[channel] = ((u16::from(source[channel]) * alpha + 127) / 255) as u8;
+            }
+        }
+        opaque
+    };
 
     for effect in effects {
         if let Effect::Caption {
@@ -258,4 +282,22 @@ fn blend(background: Rgba<u8>, foreground: Rgba<u8>) -> Rgba<u8> {
             as u8
     };
     Rgba([channel(0), channel(1), channel(2), 255])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compose_rgba, compose_rgba_owned};
+
+    #[test]
+    fn owned_capture_path_matches_borrowed_and_keeps_transparency_black() {
+        let frame = vec![
+            255, 0, 0, 0, 10, 20, 30, 255, 0, 0, 255, 128, 40, 50, 60, 255,
+        ];
+        let borrowed = compose_rgba(&frame, 2, 2, &[], 0).unwrap();
+        let owned = compose_rgba_owned(frame, 2, 2, &[], 0).unwrap();
+        assert_eq!(borrowed, owned);
+        assert_eq!(owned.get_pixel(0, 0).0, [0, 0, 0, 255]);
+        assert_eq!(owned.get_pixel(1, 0).0, [10, 20, 30, 255]);
+        assert_eq!(owned.get_pixel(0, 1).0, [0, 0, 128, 255]);
+    }
 }
