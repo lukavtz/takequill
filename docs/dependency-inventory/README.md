@@ -1,5 +1,7 @@
 # Locked Rust dependency inventory
 
+Русская версия: [инвентаризация зависимостей Rust](../ru/dependency-inventory.md).
+
 The JSON files in this directory are generated from `Cargo.lock` and Cargo's
 target-filtered resolved dependency graph:
 

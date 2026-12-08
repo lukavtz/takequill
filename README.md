@@ -1,22 +1,18 @@
 <p align="center">
-  <img src="assets/takequill-icon.svg" width="72" alt="TakeQuill icon: a quill inside a capture frame">
+  <img src="assets/takequill-icon.svg" width="52" alt="TakeQuill icon: a quill inside a capture frame">
 </p>
 
 <h1 align="center">TakeQuill</h1>
 
 <p align="center">
-  A local-first toolkit for capturing, editing, and rendering short product demos.
+  Capture a window, shape a timeline, and render a shareable WebM from one local project.
   <br>
-  <a href="README.ru.md">Читать по-русски</a> · <a href="docs/cli.md">CLI reference</a> · <a href="docs/host-support.md">Platform evidence</a>
+  <a href="#build-from-source">Build</a> · <a href="docs/cli.md">CLI guide</a> · <a href="docs/host-support.md">Platform evidence</a> · <a href="README.md">EN</a> · <a href="README.ru.md">RU</a>
 </p>
 
-<p align="center">
-  <img src="assets/readme/film-timeline-en.svg" width="100%" alt="TakeQuill workflow: capture a screen, arrange and annotate clips in a local project, then render a WebM video">
-</p>
+**Windows smoke check:** 706 × 412 screenshot; 300 frames in a 10-second VP9 WebM; close and resize stop handling verified. Capture is experimental; this covers a generated window only.
 
-**One local project describes the edits.** TakeQuill can validate it, preview a frame, and render a VP9 WebM. Screen capture is available as an experimental feature.
-
-On Windows, a generated-window check saved a **706 × 412 PNG** and encoded **300 frames in a 10-second VP9 WebM**. Closing or resizing the window stopped recording with the expected status. This verifies that specific case; it does not establish general desktop support.
+TakeQuill validates a local project, previews a frame, and renders VP9 WebM, with optional Opus audio.
 
 ## Build from source
 
@@ -40,6 +36,12 @@ cargo +1.87.0 run --release --locked -- doctor --json
 - **Use agent workflows** for setup, demo planning, editing, capture, and verification. The canonical skills and host packaging are in [`skills/`](skills/).
 
 See the [command reference](docs/cli.md), [workflow map](docs/capture-workflows.md), and [agent setup guide](docs/agent-install.md).
+
+## Workflow
+
+<p align="center">
+  <img src="assets/readme/film-timeline-en.svg" width="100%" alt="TakeQuill workflow: capture a screen, arrange and annotate clips in a local project, then render a WebM video">
+</p>
 
 After `doctor` confirms capture is available, capture a window by its exact title:
 

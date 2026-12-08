@@ -1,5 +1,7 @@
 # Development setup
 
+[Русская версия](ru/development.md)
+
 CI checks the Rust 1.87.0 toolchain. Install Rust 1.87.0 with the `rustfmt` and
 `clippy` components locally, then run:
 

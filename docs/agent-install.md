@@ -1,5 +1,7 @@
 # Agent skills and host installation
 
+Русская версия: [установка навыков и среда агента](ru/agent-install.md).
+
 TakeQuill keeps one canonical skill collection in `skills/`. The project
 installer copies complete skill folders into the selected host's project-level
 discovery directory. It does not write to user-wide configuration or install

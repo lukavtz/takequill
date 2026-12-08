@@ -1,5 +1,7 @@
 # CLI reference
 
+[Русская версия](ru/cli.md)
+
 TakeQuill currently implements the commands below. The CLI is still in
 development; platform and test evidence is tracked separately in
 [`host-support.md`](host-support.md).
@@ -50,6 +52,9 @@ screen before saving or sharing any output.
 Recording stops report one of `duration_reached`, `user_stopped`,
 `source_closed`, or `source_resized`. Ctrl+C produces `user_stopped`; a closed
 or resized target ends the video early and is reported in `stop_reason`.
+`duration_reached` means capture ran until the requested wall-clock stop time;
+encoding can fall behind, so the output can be shorter than requested. Inspect
+the result and report its actual duration.
 
 ## Project v1
 
@@ -60,7 +65,8 @@ file. URI schemes and UNC paths are rejected. The project needs one to 1,000
 non-empty source ranges, expressed as `source_start_ms` and `source_end_ms`.
 Optional effects use half-open montage-time ranges and support normalized
 rectangles for zoom and mask effects plus normalized positions for captions.
-Zoom scale is 1–4. Output video is limited to 16 megapixels.
+Zoom scale is 1–4. Input video frames are limited to 16,777,216 pixels;
+composed output is bounded to 1920 × 1080.
 
 Media probing is limited to local files and these FFmpeg input formats:
 Matroska, WebM, MOV, MP4, AVI, MPEG, MP3, WAV, Ogg, and FLAC. Render output is

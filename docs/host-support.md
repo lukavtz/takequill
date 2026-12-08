@@ -1,5 +1,7 @@
 # Host and platform support
 
+[Русская версия](ru/host-support.md)
+
 TakeQuill separates the capture backend running on the computer from the agent
 that reads the skills. A passing build is not proof that desktop capture, system
 permissions, or skill discovery work on a real host.
@@ -10,7 +12,7 @@ permissions, or skill discovery work on a real host.
 | --- | --- | --- | --- |
 | Windows 11 x64 | Windows Graphics Capture / D3D11 | At SHA `984ede253744d61f128f6fff8fa8325f4710622c`, Windows CI passed in [run 48105223443](https://github.com/lukavtz/takequill/actions/runs/48105223443). A clean-clone optimized generated-window check passed: screenshot 706×412; a 10-second VP9 recording produced 300 frames; close and resize returned `source_closed` and `source_resized`. An earlier optimized build, before the alpha-flatten fix, completed a 10-minute stress run: 18,000 encoded frames over 600.000 seconds, monotonic packet timestamps, full decode, and output finalization. Harness cleanup stalled; its processes were manually stopped. This does not establish long-duration behavior for the final binary or monitor capture. | Experimental; window capture has a passing smoke check. General screen capture and release readiness are unverified. |
 | macOS 15+ Apple Silicon | ScreenCaptureKit | At SHA `984ede253744d61f128f6fff8fa8325f4710622c`, the macOS 26 CI job passed format, Clippy, build, and Rust tests in [run 48105223443](https://github.com/lukavtz/takequill/actions/runs/48105223443), with the macOS 15 deployment floor. This is native CI build/test evidence; real desktop permissions and recording acceptance remain unverified. | Experimental; native desktop permissions and capture behavior remain unverified. |
-| Ubuntu 24.04 x64 Wayland/GNOME | XDG ScreenCast Portal / PipeWire | At SHA `984ede253744d61f128f6fff8fa8325f4710622c`, Ubuntu CI passed preflight, format, Clippy, build, and Rust tests in [run 48089473165](https://github.com/lukavtz/takequill/actions/runs/48089473165). The repeated main run, [48105223443](https://github.com/lukavtz/takequill/actions/runs/48105223443), was cancelled by the documentation push before the Ubuntu job completed. No Wayland desktop session is available, so portal picker, permissions, and native capture remain untested. | Experimental; CI does not establish portal/PipeWire desktop behavior. |
+| Ubuntu 24.04 x64 Wayland/GNOME | XDG ScreenCast Portal / PipeWire | At SHA `984ede253744d61f128f6fff8fa8325f4710622c`, Ubuntu CI passed preflight, format, Clippy, build, and Rust tests in [run 48089473165](https://github.com/lukavtz/takequill/actions/runs/48089473165). The repeated main run, [48105223443](https://github.com/lukavtz/takequill/actions/runs/48105223443), was cancelled by the documentation push before the Ubuntu job completed. The current `main` CI run [48108403900](https://github.com/lukavtz/takequill/actions/runs/48108403900) at commit `bc96f41` passed Windows, macOS, and Ubuntu jobs. No Wayland desktop session is available, so portal picker, permissions, and native capture remain untested. | Experimental; CI does not establish portal/PipeWire desktop behavior. |
 
 CI compile and unit-test results must be recorded separately from real desktop
 checks. A successful CI job alone does not move a platform to verified.

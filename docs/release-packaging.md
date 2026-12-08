@@ -1,5 +1,7 @@
 # Release packaging
 
+Русская версия: [сборка релиза](ru/release-packaging.md).
+
 ## Portable skill archive
 
 Build the standalone archive from the six canonical skill directories (each

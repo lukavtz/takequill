@@ -1,5 +1,7 @@
 # Capture workflow coverage
 
+[Русская версия](ru/capture-workflows.md)
+
 TakeQuill is original software for local capture, editing, validation, and
 rendering. The CLI includes local media commands and experimental desktop
 `screenshot` and `record` commands. See the [CLI reference](cli.md) and

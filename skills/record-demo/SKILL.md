@@ -26,8 +26,10 @@ description: Record a user-approved application window or display to a local VP9
    to the recording process. Relay the `record_ready` stderr line before reporting that capture
    has started. For long clips, pass along `record_progress` updates as they arrive.
 4. Require exit code `0`, `ok: true`, a positive `result.frames` value, and a file at
-   `result.path`. Report `result.stop_reason` accurately: `duration_reached` means the requested
-   duration completed; `user_stopped`, `source_closed`, or `source_resized` means the recording
-   ended early. Never describe an early stop as a complete recording.
-5. Run `takequill inspect <result.path> --json` and report its media metadata. Ask the user to
-   review the video for private information before sharing it.
+   `result.path`. Report `result.stop_reason` accurately: `duration_reached` means capture ran
+   until the requested wall-clock stop time, not that the output necessarily contains the full
+   requested media duration. If encoding falls behind, `result.frames` and `result.duration_ms`
+   can be shorter. `user_stopped`, `source_closed`, or `source_resized` means capture ended early;
+   never describe an early stop as a complete recording.
+5. Run `takequill inspect <result.path> --json` and report the actual output duration and media
+   metadata. Ask the user to review the video for private information before sharing it.

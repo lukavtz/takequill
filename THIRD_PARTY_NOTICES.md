@@ -1,5 +1,7 @@
 # Third-party notices
 
+Русская версия: [уведомления о сторонних компонентах](docs/ru/third-party-notices.md).
+
 TakeQuill's original source and documentation are licensed under MIT by the
 repository's `LICENSE`. That license does not relicense dependencies or assets.
 
