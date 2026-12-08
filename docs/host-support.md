@@ -15,6 +15,14 @@ permissions, or skill discovery work on a real host.
 CI compile and unit-test results must be recorded separately from real desktop
 checks. A successful CI job alone does not move a platform to verified.
 
+The available interactive desktop in this development environment is Windows
+only. No macOS or GNOME Wayland desktop session is available for permission,
+portal-picker, or recording acceptance. A release must remain blocked until
+native macOS ScreenCaptureKit and Wayland portal/PipeWire acceptance is run on
+those desktop sessions. Windows must also pass its native capture acceptance;
+the presence of a Windows desktop alone is not evidence that the CLI backend
+works.
+
 ## Agent discovery evidence
 
 The canonical skill source is `skills/<name>/SKILL.md`. Installers or host
