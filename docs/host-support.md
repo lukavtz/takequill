@@ -8,9 +8,9 @@ permissions, or skill discovery work on a real host.
 
 | Platform | Planned backend | Current implementation evidence | User-facing status |
 | --- | --- | --- | --- |
-| Windows 11 x64 | Windows Graphics Capture / D3D11 | Not yet verified on a real desktop | Experimental; do not claim capture support until a native window and screen recording pass |
-| macOS 15+ Apple Silicon | ScreenCaptureKit | Not yet verified on a real desktop | Experimental; permission and capture behavior remain unverified |
-| Ubuntu 24.04 x64 Wayland/GNOME | XDG ScreenCast Portal / PipeWire | Not yet verified in a Wayland session | Experimental; portal picker and PipeWire behavior remain unverified |
+| Windows 11 x64 | Windows Graphics Capture / D3D11 | CI Windows build and Rust tests passed on 2026-12-08; native desktop resize/capture acceptance is still open | Experimental; do not claim capture support until a native window and screen recording pass |
+| macOS 15+ Apple Silicon | ScreenCaptureKit | CI runner is macOS 15; native permission and recording acceptance is unverified | Experimental; permission and capture behavior remain unverified |
+| Ubuntu 24.04 x64 Wayland/GNOME | XDG ScreenCast Portal / PipeWire | First CI compile exposed Linux adapter errors; fixes are awaiting a rerun; no Wayland desktop session is available | Experimental; portal picker and PipeWire behavior remain unverified |
 
 CI compile and unit-test results must be recorded separately from real desktop
 checks. A successful CI job alone does not move a platform to verified.
@@ -32,12 +32,12 @@ project and an agent can invoke a relevant workflow using the packaged CLI.
 
 | Host | Intended discovery path | Current evidence |
 | --- | --- | --- |
-| Codex | `.codex-plugin/plugin.json` and `skills/` | Manifest/workflows in progress; clean install not verified |
-| Claude Code | `.claude/skills/` | Packaging not implemented or verified |
-| Pi | `.agents/skills/` | Packaging not implemented or verified |
-| Oh My Pi | `.omp/skills/` | Packaging not implemented or verified |
-| OpenCode | `.opencode/skills/` | Packaging not implemented or verified |
-| Antigravity | `.agents/skills/` | Packaging not implemented or verified |
+| Codex | `.codex-plugin/plugin.json`, local marketplace, and `.agents/skills/` | Codex 0.174.0: temporary `CODEX_HOME` marketplace add/list/install succeeded; installed four skills matched canonical files. In an empty project the setup skill ran `takequill doctor --json`; media prerequisites passed, Windows capture returned unavailable `0x80070424`. GitHub shorthand install is unverified. |
+| Claude Code | `.claude/skills/` | Claude Code 2.1.339 is installed, but the isolated profile had no credentials; clean-project agent execution was not verified. |
+| Pi | `.agents/skills/` | Not installed on this machine; discovery and execution unverified. |
+| Oh My Pi | `.omp/skills/` | OMP 19.4.9 is installed, but no default model or API key was configured; clean-project execution was not verified. |
+| OpenCode | `.opencode/skills/` | OpenCode 2.4.4 is installed, but no authenticated integrations were configured; clean-project execution was not verified. |
+| Antigravity | `.agents/skills/` | Not installed on this machine; discovery and execution unverified. |
 
 Do not advertise support as verified until the evidence row has a reproducible
 command, host version, and result. Keep version-specific install paths in sync

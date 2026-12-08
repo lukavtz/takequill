@@ -226,6 +226,7 @@ pub fn open(source: &Source) -> Result<Box<dyn FrameStream>, CaptureError> {
         _listener: listener,
         receiver,
         fault,
+        has_connected,
     }))
 }
 
@@ -429,7 +430,7 @@ fn video_format_params() -> Result<Vec<u8>, CaptureError> {
             spa::utils::Rectangle {
                 width: 4096,
                 height: 4096
-            },
+            }
         ),
         spa::pod::property!(
             spa::param::format::FormatProperties::VideoFramerate,
@@ -438,7 +439,7 @@ fn video_format_params() -> Result<Vec<u8>, CaptureError> {
             Fraction,
             spa::utils::Fraction { num: 30, denom: 1 },
             spa::utils::Fraction { num: 1, denom: 1 },
-            spa::utils::Fraction { num: 60, denom: 1 },
+            spa::utils::Fraction { num: 60, denom: 1 }
         ),
     );
     spa::pod::serialize::PodSerializer::serialize(
@@ -500,7 +501,7 @@ impl FrameStream for LinuxStream {
                 return Ok(None);
             }
             let slice = deadline.saturating_duration_since(now).min(ITERATION_SLICE);
-            let result = self.mainloop.iterate(slice);
+            let result = self.mainloop.loop_().iterate(slice);
             if result < 0 {
                 return Err(CaptureError::Failed(format!(
                     "PipeWire event loop failed with status {result}"

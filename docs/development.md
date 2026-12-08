@@ -10,6 +10,7 @@ cargo +1.87.0 clippy --locked --all-targets -- -D warnings
 cargo +1.87.0 build --locked
 cargo +1.87.0 test --locked
 python -m unittest discover -s tests -p test_skill_distribution.py -v
+python -m unittest discover -s tests -p test_agent_skill_packaging.py -v
 python scripts/check-media-toolchain.py
 ```
 
