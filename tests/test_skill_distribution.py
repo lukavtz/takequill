@@ -12,8 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class SkillDistributionTests(unittest.TestCase):
     def test_collection_contains_expected_portable_workflows(self):
         expected = {
+            "capture-screenshot",
             "plan-demo",
             "edit-demo-video",
+            "record-demo",
             "verify-demo",
             "takequill-setup",
         }
@@ -43,6 +45,23 @@ class SkillDistributionTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "takequill")
         self.assertEqual(manifest["license"], "MIT")
         self.assertEqual(manifest["skills"], "./skills/")
+
+    def test_capture_skills_use_the_implemented_cli_and_require_a_chosen_source(self):
+        screenshot = (ROOT / "skills" / "capture-screenshot" / "SKILL.md").read_text(encoding="utf-8")
+        record = (ROOT / "skills" / "record-demo" / "SKILL.md").read_text(encoding="utf-8")
+
+        self.assertIn("takequill screenshot --window", screenshot)
+        self.assertIn("takequill screenshot --screen", screenshot)
+        self.assertIn("--output", screenshot)
+        self.assertIn("--json", screenshot)
+        self.assertIn("explicitly selected", screenshot)
+        self.assertIn("takequill record --window", record)
+        self.assertIn("takequill record --screen", record)
+        self.assertIn("--duration-ms", record)
+        self.assertIn("source_closed", record)
+        self.assertIn("source_resized", record)
+        self.assertIn("user_stopped", record)
+        self.assertIn("explicitly selected", record)
 
 
 if __name__ == "__main__":
