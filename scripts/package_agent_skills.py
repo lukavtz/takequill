@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -57,7 +59,27 @@ def install_skills(host: str, project_dir: Path, source_dir: Path) -> Path:
         if destination.exists():
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix=".takequill-",
+                dir=destination.parent,
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+            shutil.copyfile(source, temporary_path)
+            shutil.copystat(source, temporary_path)
+            try:
+                os.link(temporary_path, destination)
+            except FileExistsError as error:
+                if destination.is_file() and source.read_bytes() == destination.read_bytes():
+                    continue
+                raise FileExistsError(
+                    f"refusing to overwrite different existing content: {destination}"
+                ) from error
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
     return HOST_SKILL_PATHS[host]
 
 

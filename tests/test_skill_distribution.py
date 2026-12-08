@@ -47,8 +47,12 @@ class SkillDistributionTests(unittest.TestCase):
         self.assertEqual(manifest["skills"], "./skills/")
 
     def test_capture_skills_use_the_implemented_cli_and_require_a_chosen_source(self):
-        screenshot = (ROOT / "skills" / "capture-screenshot" / "SKILL.md").read_text(encoding="utf-8")
-        record = (ROOT / "skills" / "record-demo" / "SKILL.md").read_text(encoding="utf-8")
+        screenshot = (ROOT / "skills" / "capture-screenshot" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        record = (ROOT / "skills" / "record-demo" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
 
         self.assertIn("takequill screenshot --window", screenshot)
         self.assertIn("takequill screenshot --screen", screenshot)
@@ -61,6 +65,8 @@ class SkillDistributionTests(unittest.TestCase):
         self.assertIn("source_closed", record)
         self.assertIn("source_resized", record)
         self.assertIn("user_stopped", record)
+        self.assertIn("record_ready", record)
+        self.assertIn("record_progress", record)
         self.assertIn("explicitly selected", record)
 
 
