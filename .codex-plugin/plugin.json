@@ -1,0 +1,7 @@
+{
+  "name": "takequill",
+  "version": "0.1.0",
+  "description": "Record, edit, and validate local product demos with TakeQuill.",
+  "license": "MIT",
+  "skills": "./skills/"
+}
