@@ -1,36 +1,48 @@
 # TakeQuill
 
 TakeQuill is an original, local-first toolkit for capturing and preparing short
-product demos. This repository is a work in progress; the CLI and desktop
-capture backends are being developed in small, reviewable increments.
+product demos. This repository is in active development; use the [CLI
+reference](docs/cli.md) for implemented commands and the [support
+matrix](docs/host-support.md) for evidence and known gaps.
 
-The initial CLI contract is under development. The planned commands are
-`doctor`, `inspect`, `validate`, `preview`, and `render`; consult
-[`docs/cli.md`](docs/cli.md) before relying on command details. Desktop capture
-commands and native backends are not yet available in this foundation.
+## Current CLI
+
+The current CLI provides:
+
+- `doctor`, `inspect`, and `validate` for prerequisites, local media metadata,
+  and project checks.
+- `preview` and `render` for project-based frame composition and VP9 WebM
+  output, with optional Opus audio.
+- `screenshot` and `record` for experimental desktop capture. Windows, macOS,
+  and Wayland adapters are in the source; native support is not verified on all
+  platforms. Wayland window capture uses the portal picker.
+
+FFmpeg and ffprobe are external requirements. See the [CLI reference](docs/cli.md)
+for accepted project schema, inputs, flags, and outputs.
 
 ## Agent workflows
 
 The canonical agent skills live in [`skills/`](skills/). They provide setup,
-demo planning, editing, and validation guidance. The Codex repository
-marketplace is at `.agents/plugins/marketplace.json`; the plugin manifest is
-at `.codex-plugin/plugin.json`. See [`docs/agent-install.md`](docs/agent-install.md)
-for project-local packaging and [`docs/host-support.md`](docs/host-support.md)
-for host discovery evidence and [`docs/capture-workflows.md`](docs/capture-workflows.md)
-for workflow gaps.
+demo planning, editing, and validation guidance. Codex marketplace metadata is
+at `.agents/plugins/marketplace.json`, and the plugin manifest is at
+`.codex-plugin/plugin.json`. See [agent installation](docs/agent-install.md)
+for project-local packaging, [host evidence](docs/host-support.md) for the
+discovery matrix, and [workflow coverage](docs/capture-workflows.md) for
+implemented and future flows.
 
 ## Development
 
-Use the pinned Rust toolchain and `cargo test --locked` once the CLI foundation
-is in place. FFmpeg and ffprobe are external tools; they are not currently
-bundled. See [`docs/development.md`](docs/development.md) for setup details.
+The Rust MSRV and CI toolchain are 1.87.0. FFmpeg and ffprobe are installed
+separately, not bundled. Follow [development setup](docs/development.md) to
+run checks locally. Cross-platform CI and real desktop capture acceptance are
+tracked separately.
 
 ## Platform status
 
-The supported desktop targets are planned as Windows 11 x64, macOS 15+ on Apple
-Silicon, and Ubuntu 24.04 x64 with GNOME Wayland. Build and real desktop capture
-are separate checks. No platform should be treated as capture-verified until a
-native session test is recorded in [`docs/host-support.md`](docs/host-support.md).
+Windows 11 x64, macOS 15+ Apple Silicon, and Ubuntu 24.04 x64 Wayland/GNOME are
+the target environments. A build or test pass does not establish native
+permissions or capture behavior. See the [support matrix](docs/host-support.md)
+for tested versions, CI results, desktop acceptance, and release gates.
 
 ## License
 

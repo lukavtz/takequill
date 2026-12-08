@@ -1,23 +1,23 @@
 # Capture workflow coverage
 
-TakeQuill is being developed as original software for local capture, editing,
-validation, and rendering. The planned first CLI increment covers project
-inspection, validation, preview, and rendering. A skill cannot provide a
-missing CLI or host integration.
+TakeQuill is original software for local capture, editing, validation, and
+rendering. The CLI includes local media commands and experimental desktop
+`screenshot` and `record` commands. See the [CLI reference](cli.md) and
+[host evidence](host-support.md) before relying on any platform capture path.
 
 | Workflow | TakeQuill path | Current status |
 | --- | --- | --- |
-| Record a desktop demo | Planned CLI command | Not available in the initial CLI increment; desktop backend verification is pending |
-| Capture a screenshot | Planned CLI command | Not available in the initial CLI increment |
-| Plan a demo | `plan-demo` skill | Agent-authored shot list; no capture action |
-| Edit and render a recording | `edit-demo-video` skill and CLI | CLI foundation planned; workflows become usable after CLI acceptance |
-| Validate a recording | `verify-demo` skill and CLI | CLI foundation planned; workflows become usable after CLI acceptance |
-| Check an automatic capture preference | Roadmap only | No TakeQuill preference store |
-| Offer a demo after a PR | Roadmap only | No PR watcher or automatic prompt |
-| Publish a demo on a PR/MR | Roadmap only | No built-in upload; future publication requires user confirmation |
-| Set up the tool | `takequill-setup` skill | Documentation workflow; platform packaging and verification pending |
+| Record a desktop demo | `record-demo` skill and `takequill record --window NAME --duration-ms N --output VIDEO.webm` or `--screen [INDEX]` | Command and platform adapters are implemented. The skill requires an explicit source and warns that captures have no redaction or audio. Windows generated-window resize acceptance is still failing; macOS and Wayland native acceptance is unavailable here. |
+| Capture a screenshot | `capture-screenshot` skill and `takequill screenshot --window NAME --output FRAME.png` or `--screen [INDEX]` | Command and platform adapters are implemented. The skill requires an explicit source and warns that captures have no redaction. See the per-platform build and desktop evidence. |
+| Plan a demo | `plan-demo` skill | Produces a written shot list; it does not capture. |
+| Edit and render a recording | `edit-demo-video` skill and `takequill preview` / `takequill render` | CLI supports project-based previews and VP9 WebM renders, with optional Opus audio. |
+| Validate a recording | `verify-demo` skill and `takequill inspect` / `takequill validate` | Checks local media metadata and project structure, source bounds, and optional audio. |
+| Check an automatic capture preference | No TakeQuill command | No preference store. |
+| Offer a demo after a PR | No TakeQuill command | No PR watcher or automatic prompt. |
+| Publish a demo on a PR/MR | No TakeQuill command | No built-in upload. Future publication requires user confirmation. |
+| Set up the tool | `takequill-setup` skill | Provides setup instructions. Clean-project host checks are partial and listed in the host evidence matrix. |
 
-Do not distribute future PR and preference workflows as discoverable skills
-until the required integrations exist. Do not imply that TakeQuill monitors
-PRs, reads Capture settings, or publishes videos automatically. Keep commands
-in skills synchronized with the shipped CLI.
+TakeQuill does not monitor PRs, read another product's capture settings, or
+publish videos automatically. Keep skills synchronized with commands that are
+actually implemented, and keep capability claims separate from native host
+acceptance.

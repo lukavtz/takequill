@@ -41,7 +41,6 @@ struct CallbackData {
     size: Option<(u32, u32)>,
     sender: SyncSender<Frame>,
     fault: Arc<Mutex<Option<Fault>>>,
-    has_connected: Arc<AtomicBool>,
 }
 
 struct PortalSession {
@@ -113,7 +112,6 @@ pub fn open(source: &Source) -> Result<Box<dyn FrameStream>, CaptureError> {
         size: None,
         sender,
         fault: Arc::clone(&fault),
-        has_connected: Arc::clone(&has_connected),
     };
     let listener = stream
         .add_local_listener_with_user_data(callback_data)
@@ -246,11 +244,7 @@ async fn open_portal(
         )
         .await?;
 
-    let selected = proxy
-        .start(&session, None)
-        .await?
-        .response()
-        .map_err(PortalError::from)?;
+    let selected = proxy.start(&session, None).await?.response()?;
     let stream = selected
         .streams()
         .first()
