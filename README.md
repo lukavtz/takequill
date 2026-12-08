@@ -1,51 +1,62 @@
-# TakeQuill
+<p align="center">
+  <img src="assets/takequill-icon.svg" width="72" alt="TakeQuill icon: a quill inside a capture frame">
+</p>
 
-TakeQuill is an original, local-first toolkit for capturing and preparing short
-product demos. This repository is in active development; use the [CLI
-reference](docs/cli.md) for implemented commands and the [support
-matrix](docs/host-support.md) for evidence and known gaps.
+<h1 align="center">TakeQuill</h1>
 
-## Current CLI
+<p align="center">
+  A local-first toolkit for capturing, editing, and rendering short product demos.
+  <br>
+  <a href="README.ru.md">Читать по-русски</a> · <a href="docs/cli.md">CLI reference</a> · <a href="docs/host-support.md">Platform evidence</a>
+</p>
 
-The current CLI provides:
+<p align="center">
+  <img src="assets/readme/film-timeline-en.svg" width="100%" alt="TakeQuill workflow: capture a screen, arrange and annotate clips in a local project, then render a WebM video">
+</p>
 
-- `doctor`, `inspect`, and `validate` for prerequisites, local media metadata,
-  and project checks.
-- `preview` and `render` for project-based frame composition and VP9 WebM
-  output, with optional Opus audio.
-- `screenshot` and `record` for experimental desktop capture. Windows, macOS,
-  and Wayland adapters are in the source; native support is not verified on all
-  platforms. Wayland window capture uses the portal picker.
+**One local project describes the edits.** TakeQuill can validate it, preview a frame, and render a VP9 WebM. Screen capture is available as an experimental feature.
 
-FFmpeg and ffprobe are external requirements. See the [CLI reference](docs/cli.md)
-for accepted project schema, inputs, flags, and outputs.
+On Windows, a generated-window check saved a **706 × 412 PNG** and encoded **300 frames in a 10-second VP9 WebM**. Closing or resizing the window stopped recording with the expected status. This verifies that specific case; it does not establish general desktop support.
 
-## Agent workflows
+## Build from source
 
-The canonical agent skills live in [`skills/`](skills/). They provide setup,
-demo planning, editing, and validation guidance. Codex marketplace metadata is
-at `.agents/plugins/marketplace.json`, and the plugin manifest is at
-`.codex-plugin/plugin.json`. See [agent installation](docs/agent-install.md)
-for project-local packaging, [host evidence](docs/host-support.md) for the
-discovery matrix, and [workflow coverage](docs/capture-workflows.md) for
-implemented and future flows.
+Install [Rust](https://www.rust-lang.org/tools/install) and [FFmpeg](https://ffmpeg.org/download.html) with `ffprobe`, VP9 (`libvpx-vp9`), and Opus (`libopus`) support. Linux builds also need PipeWire development headers; see [development setup](docs/development.md).
 
-## Development
+```sh
+git clone https://github.com/lukavtz/takequill.git
+cd takequill
+rustup toolchain install 1.87.0 --profile minimal
+cargo +1.87.0 build --release --locked
+cargo +1.87.0 run --release --locked -- doctor --json
+```
 
-The Rust MSRV and CI toolchain are 1.87.0. FFmpeg and ffprobe are installed
-separately, not bundled. Follow [development setup](docs/development.md) to
-run checks locally. Cross-platform CI and real desktop capture acceptance are
-tracked separately.
+`doctor` reports which media tools and capture backend are available on this host. To create a rendered demo, start with the [CLI guide](docs/cli.md) and its [project schema](schema/project-v1.schema.json).
+
+## What you can do
+
+- **Inspect and validate** local media and project files.
+- **Preview and render** project timelines as VP9 WebM, with optional Opus audio.
+- **Capture** a screenshot or a 30 fps recording from a selected window or display. These commands do not record audio or redact sensitive pixels.
+- **Use agent workflows** for setup, demo planning, editing, capture, and verification. The canonical skills and host packaging are in [`skills/`](skills/).
+
+See the [command reference](docs/cli.md), [workflow map](docs/capture-workflows.md), and [agent setup guide](docs/agent-install.md).
+
+After `doctor` confirms capture is available, capture a window by its exact title:
+
+```sh
+cargo +1.87.0 run --release --locked -- screenshot --window "Window title" --output ./shot.png --json
+```
+
+Replace `Window title` with the title shown by your desktop. On Wayland, use the portal picker as described in the [CLI guide](docs/cli.md). Review the window before capture: TakeQuill does not redact sensitive content.
 
 ## Platform status
 
-Windows 11 x64, macOS 15+ Apple Silicon, and Ubuntu 24.04 x64 Wayland/GNOME are
-the target environments. A build or test pass does not establish native
-permissions or capture behavior. See the [support matrix](docs/host-support.md)
-for tested versions, CI results, desktop acceptance, and release gates.
+Capture adapters target Windows 11, macOS 15+ on Apple Silicon, and Ubuntu 24.04 with GNOME Wayland. CI has passed on Windows and Apple Silicon macOS in the [current main run](https://github.com/lukavtz/takequill/actions/runs/48105223443), and on Windows and Ubuntu for the same source revision in [PR checks](https://github.com/lukavtz/takequill/actions/runs/48089473165). CI covers builds and tests, not desktop permissions or native capture. The Windows check above covers only a generated window; macOS and Wayland capture have not been verified. Treat capture as experimental and check the [evidence and limitations](docs/host-support.md) before relying on a host.
+
+## Project status
+
+TakeQuill is in active development. Source builds are available, but binary release packages are not published. FFmpeg and ffprobe are installed separately. See [release packaging and gates](docs/release-packaging.md) for what remains before a binary release.
 
 ## License
 
-Original TakeQuill work is licensed under MIT. Dependency and asset notices are
-tracked in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); the project does
-not claim those components are MIT licensed.
+Original TakeQuill work is licensed under [MIT](LICENSE). Third-party software and asset notices are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
